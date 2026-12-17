@@ -75,23 +75,31 @@ def apply_breathing(color, theme, now_ts):
     return scale_color(color, factor)
 
 
+def _current_period(periods, hour):
+    """The adaptive period (start_hour, name, hex, bg_hex, factor) for `hour`."""
+    for i, period in enumerate(periods):
+        next_hour = periods[i + 1][0] if i + 1 < len(periods) else periods[0][0] + 24
+        if period[0] <= hour < next_hour:
+            return period
+    return periods[-1]
+
+
+def get_adaptive_factor(theme, hour):
+    """Brightness factor of an adaptive theme's current phase (1.0 if none)."""
+    effects = theme.get("effects", {})
+    if not effects.get("adaptive"):
+        return 1.0
+    return _current_period(effects["periods"], hour)[4]
+
+
 def get_adaptive_colors(theme, hour):
     """Get colors adjusted for time-of-day adaptive theme."""
     effects = theme.get("effects", {})
     if not effects.get("adaptive"):
         return theme["colors"]
 
-    periods = effects["periods"]
     colors = dict(theme["colors"])
-
-    current_period = periods[-1]
-    for i, period in enumerate(periods):
-        next_hour = periods[i + 1][0] if i + 1 < len(periods) else periods[0][0] + 24
-        if period[0] <= hour < next_hour:
-            current_period = period
-            break
-
-    _, _, hours_hex, bg_hex, brightness = current_period
+    _, _, hours_hex, bg_hex, brightness = _current_period(effects["periods"], hour)
     base = hex_to_rgb(hours_hex)
     colors["hours"] = scale_color(base, brightness)
     colors["minutes"] = scale_color(base, brightness * 0.8)

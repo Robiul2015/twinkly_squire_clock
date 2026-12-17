@@ -120,12 +120,14 @@ brightness: 80                 # Default brightness (0-100)
 fps: 10                        # Frames per second
 font: "5x7"                   # Font: 5x7, 5x7r, 5x7b
 
-# Auto-dim by time of day
-brightness_schedule:
-  6: 60      # 6 AM
-  8: 80      # 8 AM
-  20: 50     # 8 PM
-  23: 15     # 11 PM
+# Brightness follows sunrise/sunset at your location, with smooth fades
+evening_brightness: 50         # After sunset
+night_brightness: 15           # From night_start until sunrise
+night_start: 23                # Fully dimmed by 11 PM
+location:
+  latitude: -37.8136
+  longitude: 144.9631
+  timezone: "Australia/Melbourne"
 ```
 
 ## Project Structure

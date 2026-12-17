@@ -4,6 +4,7 @@ Generates a 24x16 RGB frame (3 panels wide x 2 tall) from the current time.
 Includes transition effects on minute and hour changes.
 """
 
+import colorsys
 import math
 import random
 import time
@@ -11,7 +12,7 @@ from datetime import datetime
 
 from fonts import get_glyph, measure_text
 from themes import scale_color, lerp_color
-from effects import apply_effects, get_adaptive_colors, get_rainbow_colors
+from effects import apply_effects, get_adaptive_colors, get_adaptive_factor, get_rainbow_colors
 
 # High-contrast colors for the seconds blink indicator
 _HIGH_CONTRAST_COLORS = [
@@ -29,22 +30,28 @@ _HIGH_CONTRAST_COLORS = [
     (255, 255, 255),   # White
 ]
 
-# Clockwise seconds ring: 68 pixels on the second line from the edge (row 1, row 14, col 1, col 22)
-# Starts at middle-top (row 1, col 12) and travels clockwise
-_SECONDS_RING = []
-for _x in range(12, 23):        # Right half of top row (col 12→22)
-    _SECONDS_RING.append((1, _x))
-for _y in range(2, 14):         # Right col down (row 2→13)
-    _SECONDS_RING.append((_y, 22))
-for _x in range(22, 0, -1):     # Bottom row left (col 22→1)
-    _SECONDS_RING.append((14, _x))
-for _y in range(13, 1, -1):     # Left col up (row 13→2)
-    _SECONDS_RING.append((_y, 1))
-for _x in range(1, 12):         # Left half of top row (col 1→11)
-    _SECONDS_RING.append((1, _x))
-
 WIDTH = 24
 HEIGHT = 16
+
+
+def _build_seconds_ring(inset):
+    """Clockwise ring of (row, col) pixels `inset` lines in from the edge.
+
+    Starts at middle-top and travels clockwise. inset=1 (the original
+    "inner" ring) is 68 pixels; inset=0 (the outer edge) is 76.
+    """
+    lo_x, hi_x = inset, WIDTH - 1 - inset
+    lo_y, hi_y = inset, HEIGHT - 1 - inset
+    mid = WIDTH // 2
+    ring = [(lo_y, x) for x in range(mid, hi_x + 1)]               # top, right half
+    ring += [(y, hi_x) for y in range(lo_y + 1, hi_y)]             # right side down
+    ring += [(hi_y, x) for x in range(hi_x, lo_x - 1, -1)]         # bottom, right to left
+    ring += [(y, lo_x) for y in range(hi_y - 1, lo_y, -1)]         # left side up
+    ring += [(lo_y, x) for x in range(lo_x, mid)]                  # top, left half
+    return ring
+
+
+_SECONDS_RINGS = {"inner": _build_seconds_ring(1), "edge": _build_seconds_ring(0)}
 
 # Transition durations (seconds)
 MINUTE_TRANSITION = 0.6    # Zoom-pulse on minute change
@@ -234,7 +241,67 @@ def _apply_hour_burst(frame, progress):
                     frame[y][x] = scale_color(frame[y][x], min(digit_boost, 2.0))
 
 
-def render_clock_frame(theme, now=None, tick_count=0, font_name="5x7"):
+_EDGE = _build_seconds_ring(0)  # outermost pixels, clockwise from middle-top
+
+
+def _comet(i, head, n, tail):
+    """Brightness of edge pixel i for a comet whose head is at `head`.
+
+    The tail trails behind the direction of travel (sign of `tail`) and fades
+    out over abs(tail) pixels.
+    """
+    behind = ((head - i) if tail > 0 else (i - head)) % n
+    if behind < 0.5:
+        return 1.0
+    return max(0.0, 1.0 - behind / abs(tail)) ** 1.6
+
+
+def _vivid(color, min_saturation=0.9):
+    """Return `color`'s hue at full brightness and at least `min_saturation`."""
+    h, sat, _ = colorsys.rgb_to_hsv(*(c / 255 for c in color))
+    r, g, b = colorsys.hsv_to_rgb(h, max(sat, min_saturation), 1.0)
+    return (int(r * 255), int(g * 255), int(b * 255))
+
+
+def _shift_hue(color, degrees):
+    """Rotate `color`'s hue by `degrees`."""
+    h, sat, v = colorsys.rgb_to_hsv(*(c / 255 for c in color))
+    r, g, b = colorsys.hsv_to_rgb((h + degrees / 360) % 1.0, sat, v)
+    return (int(r * 255), int(g * 255), int(b * 255))
+
+
+def _apply_edge_glow(frame, base, accent, now_ts, level_scale=1.0):
+    """Living glow on the outermost pixels.
+
+    A breathing base glow in the theme colour, two comets travelling round the
+    edge in opposite directions that brighten towards a lighter accent tint,
+    and the odd sparkle.
+    """
+    # Use the theme's hue at full strength and saturation; adaptive themes
+    # pre-dim their colours (muddy glow) and pale tints read as white.
+    base = _vivid(base)
+    accent = _vivid(accent)
+    n = len(_EDGE)
+    head_a = (now_ts * 9.0) % n               # clockwise, quicker
+    head_b = (n / 2 - now_ts * 5.5) % n       # anticlockwise, slower
+    sparkle_tick = int(now_ts * 6)
+    for i, (y, x) in enumerate(_EDGE):
+        if frame[y][x] != (0, 0, 0):
+            continue
+        breathe = 0.5 + 0.5 * math.sin(now_ts * 0.8 + i * 0.35)
+        level = 0.22 + 0.20 * breathe
+        hot = max(_comet(i, head_a, n, 10), 0.8 * _comet(i, head_b, n, -7))
+        rng = random.Random(sparkle_tick * 131 + i)
+        if rng.random() < 0.012:
+            hot = max(hot, 0.9)
+        color = lerp_color(base, accent, hot)
+        bright = max(level, 0.35 + 0.65 * hot) if hot > 0.05 else level
+        frame[y][x] = scale_color(color, bright * level_scale)
+
+
+def render_clock_frame(theme, now=None, tick_count=0, font_name="5x7",
+                       seconds_ring="inner", edge_glow=False,
+                       digit_color=None, ring_color=None, edge_glow_level=1.0):
     """Render a complete clock frame with transition effects."""
     if now is None:
         now = datetime.now()
@@ -259,6 +326,11 @@ def render_clock_frame(theme, now=None, tick_count=0, font_name="5x7"):
     rainbow = get_rainbow_colors(theme, now_ts)
     hours_color = rainbow["hours"] if rainbow else colors["hours"]
     minutes_color = rainbow["minutes"] if rainbow else colors["minutes"]
+    # Custom colours follow the adaptive theme's phase dimming (e.g. the
+    # darker evening phase), just as the theme's own colours do.
+    phase = get_adaptive_factor(theme, now.hour)
+    if digit_color:
+        hours_color = minutes_color = scale_color(digit_color, phase)
 
     # Colon color: random high-contrast color each second
     rng = random.Random(now.second + now.minute * 60 + now.hour * 3600)
@@ -267,11 +339,16 @@ def render_clock_frame(theme, now=None, tick_count=0, font_name="5x7"):
     # Apply theme background effects first (behind everything)
     apply_effects(frame, WIDTH, HEIGHT, theme, now_ts, tick_count)
 
+    if edge_glow:
+        _apply_edge_glow(frame, colors["hours"],
+                         _shift_hue(colors["hours"], 25), now_ts, edge_glow_level * phase)
+
     # Draw seconds ring on top of background effects
-    ring_color = (49, 71, 14)  # dark olive green
-    pixels_lit = min(len(_SECONDS_RING), int(len(_SECONDS_RING) * (now.second + 1) / 60))
+    ring = _SECONDS_RINGS.get(seconds_ring, _SECONDS_RINGS["inner"])
+    ring_color = scale_color(ring_color or (49, 71, 14), phase)  # default: dark olive
+    pixels_lit = min(len(ring), int(len(ring) * (now.second + 1) / 60))
     for i in range(pixels_lit):
-        ry, rx = _SECONDS_RING[i]
+        ry, rx = ring[i]
         frame[ry][rx] = ring_color
 
     # Draw HH:MM on top of effects and ring so digits are never overwritten

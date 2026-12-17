@@ -127,18 +127,32 @@ config.yaml → Clock Main Loop (10 FPS)
 
 ## Brightness & Night Mode
 
-### Night Mode
-- **Night window**: `night_start` (default 22:00) until sunrise
-- **Sunrise**: Calculated daily using Astral library for configured lat/long
-- **Night brightness**: 5% (configurable)
+Handled by `src/brightness.py`. Brightness follows the real sun for the
+configured `location` (sunrise/sunset from the Astral library, recalculated daily):
 
-### Daytime Schedule
-- After sunrise, brightness follows `brightness_schedule` entries
-- Finds highest hour ≤ current hour, applies that brightness
-- Default: 95% from 8 AM, 60% from 8 PM
+| Period | Level |
+|---|---|
+| Midnight → sunrise | `night_brightness` |
+| Sunrise → +ramp | smooth fade night → `brightness` |
+| Day | `brightness` |
+| Sunset → +ramp | smooth fade → `evening_brightness` |
+| `night_start` − ramp → `night_start` | smooth fade → `night_brightness` |
+
+`brightness_ramp_minutes` (default 60) sets the fade length.
+
+### Fallback
+If the sun times can't be calculated (missing location, bad timezone, library
+error) a fixed schedule is used: `night_brightness` from `night_start` until
+`fallback_sunrise` (default 6:30), then `brightness_schedule`.
 
 ### Update Frequency
-- Brightness rechecked every frame, but only updated when hour changes
+- Target rechecked once a minute; the device is only told when it changes
+- A failed change is retried the next minute
+- Re-sent after a reconnect and every 10 minutes (in case the device rebooted)
+
+### Theme Phases
+Adaptive themes (e.g. Leaf Horizon) also dim their colours per phase. Custom
+`digit_color`, `ring_color` and the edge glow follow that phase dimming too.
 
 ---
 
@@ -169,8 +183,16 @@ config.yaml → Clock Main Loop (10 FPS)
 | `font` | `5x7` | Font: 5x7, 5x7r, 5x7b |
 | `night_brightness` | 20 | Night brightness % |
 | `night_start` | 22 | Night mode start (24h) |
-| `location.*` | Sydney | Lat/long/timezone for sunrise calc |
-| `brightness_schedule` | {8:80, 20:50} | Hour→brightness mapping |
+| `evening_brightness` | 60 | Brightness after sunset |
+| `brightness_ramp_minutes` | 60 | Length of the sunrise/sunset/bedtime fades |
+| `location.*` | *(set your own)* | Lat/long/timezone for sunrise and sunset |
+| `brightness_schedule` | {8:80, 20:50} | Fallback hour→brightness mapping if sun calc fails |
+| `fallback_sunrise` | 6.5 | Fallback night end (hours) if sun calc fails |
+| `seconds_ring` | `inner` | Seconds ring position: `inner` or `edge` |
+| `edge_glow` | false | Animated glow on the outermost pixels |
+| `edge_glow_level` | 1.0 | Edge glow brightness (lower = dimmer) |
+| `digit_color` | *(theme)* | Override clock digit colour, `#RRGGBB` |
+| `ring_color` | `#31470E` | Seconds ring colour, `#RRGGBB` |
 | `skip_mapping` | false | Skip LED coordinate mapping |
 
 ---

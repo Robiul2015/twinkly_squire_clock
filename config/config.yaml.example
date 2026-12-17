@@ -21,9 +21,11 @@ font: "5x7"
 # Night mode: dims to night_brightness from night_start until sunrise
 # Sunrise is calculated automatically for your location
 night_brightness: 20    # % during night
-night_start: 22         # 10 PM
+night_start: 22         # 10 PM - fully at night brightness by then
+evening_brightness: 50  # after sunset
+brightness_ramp_minutes: 60  # length of the sunrise, sunset and bedtime fades
 
-# Your location (for sunrise calculation) — set this to your own city
+# Your location — brightness follows sunrise and sunset here. Set to your own city
 location:
   name: "Your City"
   region: "Your Country"
@@ -31,7 +33,16 @@ location:
   longitude: 0.0
   timezone: "UTC"
 
-# Daytime brightness schedule (24h format, applies after sunrise)
+# Fallback schedule, only used if the sun calculation fails
 brightness_schedule:
   8: 80     # 8 AM - full brightness
   20: 50    # 8 PM - evening dim
+
+# Seconds ring: inner (one line in) or edge (outermost pixels)
+seconds_ring: "inner"
+# Animated glow on the outermost pixels; edge_glow_level 1.0 = full, lower = dimmer
+edge_glow: false
+edge_glow_level: 1.0
+# Optional colour overrides (#RRGGBB); leave out to use the theme's colours
+# digit_color: "#2A7A1C"
+# ring_color: "#B48C00"

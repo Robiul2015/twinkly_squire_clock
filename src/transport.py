@@ -126,6 +126,7 @@ class TwinklyTransport:
         self.permutation_map = None
         self._last_auth_time = 0
         self._consecutive_failures = 0
+        self.connect_count = 0  # bumped on each successful connect
 
     def connect(self):
         """Authenticate, read device info and layout, set real-time mode."""
@@ -156,6 +157,7 @@ class TwinklyTransport:
             self.control.set_mode("rt")
             self._last_auth_time = time.time()
             self._consecutive_failures = 0
+            self.connect_count += 1
             logger.info("Real-time mode active")
             return True
 
@@ -228,14 +230,16 @@ class TwinklyTransport:
             return False
 
     def set_brightness(self, value):
-        """Set device brightness (0-100)."""
+        """Set device brightness (0-100). Returns True on success."""
         if self.control is None:
-            return
+            return False
         try:
             self.control.set_brightness(value)
-            logger.info("Brightness set to %d%%", value)
+            logger.debug("Brightness set to %d%%", value)
+            return True
         except Exception as e:
             logger.warning("Failed to set brightness: %s", e)
+            return False
 
     def disconnect(self):
         """Set device back to movie mode and disconnect."""

@@ -59,7 +59,7 @@ Edit the config file — the app hot-reloads theme changes every 60 seconds, no 
 nano /home/pi/twinkly_squire_clock/config/config.yaml
 ```
 
-Changes to `fps`, `night_brightness`, `night_start`, or `brightness_schedule` require a restart:
+Changes to anything other than `theme` (brightness, location, colours, edge glow) require a restart:
 
 ```bash
 sudo systemctl restart twinkly-clock
@@ -313,14 +313,20 @@ Requires a restart.
 
 In `config/config.yaml`:
 
+Brightness follows sunrise and sunset for `location`, with smooth fades:
+
 ```yaml
-brightness: 95              # Default daytime brightness (0-100)
-night_brightness: 5         # Night mode brightness
-night_start: 22             # Night starts at 10 PM
-brightness_schedule:
-  8: 95                     # 8 AM - full brightness
-  20: 60                    # 8 PM - dim for evening
+brightness: 95              # Daytime brightness (0-100)
+evening_brightness: 60      # After sunset
+night_brightness: 5         # From night_start until sunrise
+night_start: 22             # Fully at night brightness by 10 PM
+brightness_ramp_minutes: 60 # Length of each fade
+brightness_schedule:        # Only used if the sun calculation fails
+  8: 95
+  20: 60
 ```
+
+Check what it's doing: `journalctl -u twinkly-clock | grep -i "sun today\|brightness"`.
 
 Requires a restart.
 
@@ -350,5 +356,5 @@ each panel fitted (`Panel N -> slot ..., NN/64 LEDs agree`).
 ### Clock Shows Wrong Time
 
 Check the timezone is set correctly:
-- **Pi:** `sudo timedatectl set-timezone Australia/Sydney`
-- **Docker:** verify `TZ=Australia/Sydney` in `docker-compose.yml`
+- **Pi:** `sudo timedatectl set-timezone Australia/Melbourne`
+- **Docker:** verify `TZ=Australia/Melbourne` in `docker-compose.yml`
