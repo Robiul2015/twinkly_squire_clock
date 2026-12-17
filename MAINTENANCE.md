@@ -331,6 +331,22 @@ Requires a restart.
 3. If the IP changed, update `twinkly_ip` in `config/config.yaml` and restart
 4. The app auto-reconnects with exponential backoff — check logs for connection errors
 
+### Display Is Scrambled (After Moving or Re-mapping)
+
+The clock reads the panel layout from the Twinkly at startup and fits each 8x8
+panel's position and rotation, so a camera-scanned layout from the Twinkly app
+works. Restart the clock after re-mapping in the app. To check the mapping,
+stop the clock and show a numbered test pattern (panels 1-2-3 on top, 4-5-6 below):
+
+```bash
+sudo systemctl stop twinkly-clock
+venv/bin/python scripts/layout_test.py          # Ctrl+C to stop
+venv/bin/python scripts/layout_test.py --raw    # raw LED order, no mapping
+```
+
+The device's layout is saved to `layout_dump.json`. Startup logs show how well
+each panel fitted (`Panel N -> slot ..., NN/64 LEDs agree`).
+
 ### Clock Shows Wrong Time
 
 Check the timezone is set correctly:

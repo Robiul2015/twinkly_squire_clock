@@ -8,3 +8,4 @@ venv/
 # Copy config.yaml.example to config.yaml and fill in your own values.
 config/config.yaml
 config/config.yaml.backup
+layout_dump.json
